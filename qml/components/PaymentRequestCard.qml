@@ -364,9 +364,12 @@ Pane {
                     showsQrActions: !root.paymentReceived
                     qrActionsEnabled: root.sharing
                     showsRequestAgain: true
+                    // A new request starts from the saved one, so it would
+                    // silently drop edits that are not saved yet.
+                    requestAgainEnabled: !root.modified
                     onCopyQrRequested: root.copyQR()
                     onSaveQrRequested: root.openSaveQRDialog()
-                    onRequestAgainRequested: root.requestAgain(root.request.id)
+                    onRequestAgainRequested: if (!root.modified) root.requestAgain(root.request.id)
                     onDeleteRequested: root.deleteRequest()
                 }
             }
