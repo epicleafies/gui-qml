@@ -93,9 +93,22 @@ Item {
     function showExternalSignerForm(setupSkipped) {
         walletController.clearWalletLoadStatus()
         root.push(externalWallet, {
-            "defaultWalletName": walletController.suggestedExternalSignerWalletName,
-            "canChangeSigner": setupSkipped
+            "defaultWalletName": externalSignerModel.suggestedWalletName,
+            "canChangeSigner": setupSkipped,
+            "setupIfNotResponding": setupSkipped && externalSignerModel.checking
         })
+    }
+
+    // Nothing to check without a path, so that goes straight to setup.
+    // Otherwise the saved path is checked; an unsaved edit left on the
+    // settings page doesn't decide where this goes. The form opens while the
+    // check runs and turns into setup if the command doesn't respond.
+    function startExternalSigner() {
+        externalSignerModel.revertDraft()
+        if (externalSignerModel.status !== ExternalSignerModel.NotSet) externalSignerModel.check()
+        if (externalSignerModel.checking || externalSignerModel.commandResponding)
+            root.showExternalSignerForm(true)
+        else root.push(externalSetup, { "modalView": root.modalView })
     }
 
     function showImportResult() {
@@ -248,13 +261,7 @@ Item {
                                                        "modalView": root.modalView })
             onWatchOnlySelected: root.push(formPage, { "watchOnly": true,
                                                          "modalView": root.modalView })
-            onExternalSignerSelected: {
-                walletController.refreshExternalSignerStatus()
-                // A responding command goes straight to device detection and
-                // naming; a missing or broken one is set up or corrected first.
-                if (walletController.externalSignerResponding) root.showExternalSignerForm(true)
-                else root.push(externalSetup, { "modalView": root.modalView })
-            }
+            onExternalSignerSelected: root.startExternalSigner()
             onImportSelected: root.chooseImportFile()
         }
     }
@@ -310,7 +317,23 @@ Item {
     Component {
         id: externalWallet
         ExternalSignerWalletForm {
+            id: externalWalletForm
             modalView: root.modalView
+            // Setup opened from here can leave an unsaved path behind when
+            // Back closes it. The form works with the saved signer, so it
+            // goes back to that path, and checks it again if the edit
+            // dropped its result.
+            StackView.onActivating: {
+                externalSignerModel.revertDraft()
+                if (externalSignerModel.status === ExternalSignerModel.NotChecked)
+                    externalSignerModel.check()
+            }
+            // Only while the form is on top: one that Back is taking away
+            // leaves the wizard where it is.
+            onSetupNeeded: {
+                if (root.currentItem === externalWalletForm)
+                    pages.replace(externalWalletForm, externalSetup, { "modalView": root.modalView })
+            }
             onCancel: root.finished(false, null)
             onCreated: function(wallet) {
                 root.completedWallet = wallet
